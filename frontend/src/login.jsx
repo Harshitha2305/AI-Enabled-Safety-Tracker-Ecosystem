@@ -1,6 +1,6 @@
 
 import { useState } from "react";
-import "./Login.css";
+import "./login.css";
 
 function Login({ onLogin, onShowRegister }) {
   const [username, setUsername] = useState("");
