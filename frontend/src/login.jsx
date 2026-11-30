@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import { apiFetch } from "./api";
 import "./login.css";
 
 function Login({ onLogin, onShowRegister }) {
@@ -15,7 +16,7 @@ function Login({ onLogin, onShowRegister }) {
     setLoading(true);
 
     try {
-      const response = await fetch("/api/accounts/login/", {
+      const response = await apiFetch("/api/accounts/login/", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username, password }),
@@ -30,7 +31,9 @@ function Login({ onLogin, onShowRegister }) {
       }
 
       if (!data.token) {
-        throw new Error("Login succeeded, but no authentication token was returned.");
+        throw new Error(
+          "Login succeeded, but no authentication token was returned."
+        );
       }
 
       localStorage.setItem("authToken", data.token);
@@ -54,7 +57,9 @@ function Login({ onLogin, onShowRegister }) {
       <section className="login-visual">
         <div className="brand">
           <div className="brand-icon">✳</div>
-          <span>SAFEGUARD<span className="brand-dot">.</span></span>
+          <span>
+            SAFEGUARD<span className="brand-dot">.</span>
+          </span>
         </div>
 
         <div className="visual-content">
@@ -108,7 +113,9 @@ function Login({ onLogin, onShowRegister }) {
       <section className="login-side">
         <div className="mobile-brand">
           <div className="brand-icon">✳</div>
-          <span>SAFEGUARD<span className="brand-dot">.</span></span>
+          <span>
+            SAFEGUARD<span className="brand-dot">.</span>
+          </span>
         </div>
 
         <div className="login-form-wrap">
@@ -145,6 +152,7 @@ function Login({ onLogin, onShowRegister }) {
                 onChange={(event) => setPassword(event.target.value)}
                 required
               />
+
               <button
                 type="button"
                 className="show-password"
