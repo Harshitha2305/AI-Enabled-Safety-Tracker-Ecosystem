@@ -1,6 +1,9 @@
+
 import { useCallback, useEffect, useState } from "react";
 import "./ParentDashboard.css";
 import Profile from "./Profile";
+import { apiFetch } from "./api";
+
 function ParentDashboard({ currentUser, onLogout }) {
   const [children, setChildren] = useState([]);
   const [emergencies, setEmergencies] = useState([]);
@@ -24,7 +27,7 @@ function ParentDashboard({ currentUser, onLogout }) {
 
   const request = useCallback(
     async (url, options = {}) => {
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         ...options,
         headers: {
           Authorization: `Token ${token}`,
@@ -49,194 +52,264 @@ function ParentDashboard({ currentUser, onLogout }) {
     [token]
   );
 
-const loadDashboard = useCallback(
-  async (showErrors = false) => {
-    try {
-      const [childrenData, emergencyData, parentSosData] =
-        await Promise.all([
-          request("/api/accounts/children/"),
-          request("/api/alerts/parent/emergencies/"),
-          request("/api/alerts/parent/sos/"),
-        ]);
-
-      setChildren(Array.isArray(childrenData) ? childrenData : []);
-      setEmergencies(Array.isArray(emergencyData) ? emergencyData : []);
-
-      // Load the parent's own SOS status from the backend.
-      if (parentSosData.active) {
-        setParentSos((current) => ({
-          ...current,
-          id: parentSosData.emergency_id,
-          status: parentSosData.status,
-        }));
-      } else {
-        setParentSos(null);
-      }
-      
-      // Existing linked-child live locations
+  const loadDashboard = useCallback(
+    async (showErrors = false) => {
       try {
-        const locationData = await request(
-          "/api/alerts/parent/locations/"
+        const [childrenData, emergencyData, parentSosData] =
+          await Promise.all([
+            request("/api/accounts/children/"),
+            request("/api/alerts/parent/emergencies/"),
+            request("/api/alerts/parent/sos/"),
+          ]);
+
+        setChildren(
+          Array.isArray(childrenData) ? childrenData : []
         );
 
-        setLiveLocations(
-          Array.isArray(locationData) ? locationData : []
-        );
-        setLocationError("");
-      } catch (locationFetchError) {
-        setLocationError(
-          locationFetchError.message ||
-            "Live locations are unavailable."
-        );
-        setLiveLocations([]);
-      }
-
-      // NEW: Related locations (parent and assigned volunteer)
-      try {
-        const relatedData = await request(
-          "/api/alerts/related/locations/"
+        setEmergencies(
+          Array.isArray(emergencyData) ? emergencyData : []
         );
 
-        setRelatedLocations(
-          Array.isArray(relatedData)
-            ? relatedData
-            : relatedData.results || []
-        );
-      } catch (relatedError) {
-        console.error(
-          "Could not load related locations:",
-          relatedError.message
-        );
-        setRelatedLocations([]);
-      }
+        if (parentSosData.active) {
+          setParentSos((current) => ({
+            ...current,
+            id: parentSosData.emergency_id,
+            status: parentSosData.status,
+          }));
+        } else {
+          setParentSos(null);
+        }
 
-      // Existing emergency notifications
-      try {
-        const notificationData = await request(
-          "/api/alerts/notifications/"
-        );
+        try {
+          const locationData = await request(
+            "/api/alerts/parent/locations/"
+          );
 
-        setNotifications(
-          Array.isArray(notificationData) ? notificationData : []
-        );
+          setLiveLocations(
+            Array.isArray(locationData) ? locationData : []
+          );
+
+          setLocationError("");
+        } catch (locationFetchError) {
+          setLocationError(
+            locationFetchError.message ||
+              "Live locations are unavailable."
+          );
+
+          setLiveLocations([]);
+        }
+
+        try {
+          const relatedData = await request(
+            "/api/alerts/related/locations/"
+          );
+
+          setRelatedLocations(
+            Array.isArray(relatedData)
+              ? relatedData
+              : relatedData.results || []
+          );
+        } catch (relatedError) {
+          console.error(
+            "Could not load related locations:",
+            relatedError.message
+          );
+
+          setRelatedLocations([]);
+        }
+
+        try {
+          const notificationData = await request(
+            "/api/alerts/notifications/"
+          );
+
+          setNotifications(
+            Array.isArray(notificationData)
+              ? notificationData
+              : []
+          );
+        } catch (error) {
+          console.error(
+            "Could not load notifications:",
+            error.message
+          );
+
+          setNotifications([]);
+        }
       } catch (error) {
-        console.error(
-          "Could not load notifications:",
-          error.message
-        );
-        setNotifications([]);
+        if (showErrors) {
+          setMessage(error.message);
+          setMessageType("error");
+        }
       }
-    } catch (error) {
-      if (showErrors) {
-        setMessage(error.message);
-        setMessageType("error");
-      }
-    }
-  },
-  [request]
-);
+    },
+    [request]
+  );
 
   const loadSensorRecords = useCallback(async () => {
     try {
-      const response = await fetch("/api/sensor-data/all/");
-      if (!response.ok) throw new Error("Sensor API is unavailable");
+      const response = await apiFetch("/api/sensor-data/all/", {
+        headers: {
+          Authorization: `Token ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error("Sensor API is unavailable");
+      }
+
       const data = await response.json();
-      const rows = Array.isArray(data) ? data : (data.results || data.data || []);
+
+      const rows = Array.isArray(data)
+        ? data
+        : data.results || data.data || [];
+
       setSensorRecords(rows);
       setSensorError("");
     } catch (error) {
-      setSensorError(error.message || "Sensor data unavailable");
+      setSensorError(
+        error.message || "Sensor data unavailable"
+      );
+
       setSensorRecords([]);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
     loadDashboard(true);
     loadSensorRecords();
+
     const interval = setInterval(() => {
       loadDashboard(false);
       loadSensorRecords();
     }, 5000);
+
     return () => clearInterval(interval);
   }, [loadDashboard, loadSensorRecords]);
 
   const raiseParentSOS = async () => {
     if (sosBusy || parentSos?.id) return;
+
     setSosBusy(true);
     setSosFeedback("");
+
     try {
       const data = await request("/api/alerts/raise/", {
         method: "POST",
         body: JSON.stringify({
-          description: "SOS raised from the SAFEGUARD parent dashboard.",
+          description:
+            "SOS raised from the SAFEGUARD parent dashboard.",
           latitude: 12.9716,
           longitude: 77.5946,
         }),
       });
+
       const id = data.emergency_id ?? data.id;
-      if (!id) throw new Error("SOS was submitted, but the API did not return an emergency ID.");
-      setParentSos({ id, status: data.status || "active", sms_simulation: data.sms_simulation });
-      setSosFeedback(`SOS alert created successfully. Emergency #${id}.`);
+
+      if (!id) {
+        throw new Error(
+          "SOS was submitted, but the API did not return an emergency ID."
+        );
+      }
+
+      setParentSos({
+        id,
+        status: data.status || "active",
+        sms_simulation: data.sms_simulation,
+      });
+
+      setSosFeedback(
+        `SOS alert created successfully. Emergency #${id}.`
+      );
+
       await loadDashboard(false);
     } catch (error) {
-      setSosFeedback(error.message || "Unable to raise SOS.");
+      setSosFeedback(
+        error.message || "Unable to raise SOS."
+      );
     } finally {
       setSosBusy(false);
     }
   };
 
-  
-const cancelParentSOS = async () => {
-  if (!parentSos?.id || sosBusy) return;
+  const cancelParentSOS = async () => {
+    if (!parentSos?.id || sosBusy) return;
 
-  if (!window.confirm("Cancel your active SOS alert?")) return;
-
-  const emergencyId = parentSos.id;
-  setSosBusy(true);
-  setSosFeedback("");
-
-  try {
-    const data = await request(
-      `/api/alerts/${emergencyId}/cancel/`,
-      { method: "POST" }
-    );
-
-    if (
-      String(data.status || "").toLowerCase() !== "cancelled" ||
-      Number(data.emergency_id) !== Number(emergencyId)
-    ) {
-      throw new Error(
-        `Cancellation was not confirmed for SOS #${emergencyId}. Please check the server response.`
-      );
+    if (!window.confirm("Cancel your active SOS alert?")) {
+      return;
     }
 
-    setParentSos(null);
-    setSosFeedback(`SOS #${emergencyId} cancelled successfully.`);
-    await loadDashboard(false);
-  } catch (error) {
-    setSosFeedback(
-      error.message || "Unable to cancel SOS."
-    );
-  } finally {
-    setSosBusy(false);
-  }
-};
+    const emergencyId = parentSos.id;
 
+    setSosBusy(true);
+    setSosFeedback("");
+
+    try {
+      const data = await request(
+        `/api/alerts/${emergencyId}/cancel/`,
+        { method: "POST" }
+      );
+
+      if (
+        String(data.status || "").toLowerCase() !== "cancelled" ||
+        Number(data.emergency_id) !== Number(emergencyId)
+      ) {
+        throw new Error(
+          `Cancellation was not confirmed for SOS #${emergencyId}. Please check the server response.`
+        );
+      }
+
+      setParentSos(null);
+
+      setSosFeedback(
+        `SOS #${emergencyId} cancelled successfully.`
+      );
+
+      await loadDashboard(false);
+    } catch (error) {
+      setSosFeedback(
+        error.message || "Unable to cancel SOS."
+      );
+    } finally {
+      setSosBusy(false);
+    }
+  };
 
   const latestSensor = sensorRecords.length
     ? sensorRecords.reduce((latest, row) => {
-        const a = new Date(latest.created_at || latest.timestamp || 0).getTime();
-        const b = new Date(row.created_at || row.timestamp || 0).getTime();
+        const a = new Date(
+          latest.created_at || latest.timestamp || 0
+        ).getTime();
+
+        const b = new Date(
+          row.created_at || row.timestamp || 0
+        ).getTime();
+
         return b >= a ? row : latest;
       }, sensorRecords[0])
     : null;
+
   const sensorMagnitude = latestSensor
-    ? Math.sqrt(["acceleration_x", "acceleration_y", "acceleration_z"].reduce((sum, key) => sum + Number(latestSensor[key] || 0) ** 2, 0))
+    ? Math.sqrt(
+        [
+          "acceleration_x",
+          "acceleration_y",
+          "acceleration_z",
+        ].reduce(
+          (sum, key) =>
+            sum +
+            Number(latestSensor[key] || 0) ** 2,
+          0
+        )
+      )
     : null;
-  const sensorFall = sensorMagnitude !== null && sensorMagnitude >= 18;
+
+  const sensorFall =
+    sensorMagnitude !== null && sensorMagnitude >= 18;
 
   const linkChild = async (event) => {
     event.preventDefault();
+
     setLoading(true);
     setMessage("");
 
@@ -251,6 +324,7 @@ const cancelParentSOS = async () => {
       setEnteredCode("");
       setMessage("Child account linked successfully.");
       setMessageType("success");
+
       await loadDashboard(true);
     } catch (error) {
       setMessage(error.message);
@@ -288,23 +362,34 @@ const cancelParentSOS = async () => {
         emergency.status?.toLowerCase()
       )
   );
+
   const scrollToSection = (section) => {
-  setActiveSection(section);
+    setActiveSection(section);
 
-  if (section === "profile") {
-    setShowProfile(true);
-    return;
-  }
+    if (section === "profile") {
+      setShowProfile(true);
+      return;
+    }
 
-  setShowProfile(false);
+    setShowProfile(false);
 
-  const targetId = section === "alerts" ? "parent-history" : section === "history" ? "parent-history" : section === "sensors" ? "parent-sensors" : `parent-${section}`;
-  const element = document.getElementById(targetId);
-  element?.scrollIntoView({
-    behavior: "smooth",
-    block: "start",
-  });
-};
+    const targetId =
+      section === "alerts"
+        ? "parent-history"
+        : section === "history"
+          ? "parent-history"
+          : section === "sensors"
+            ? "parent-sensors"
+            : `parent-${section}`;
+
+    const element = document.getElementById(targetId);
+
+    element?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
   const navItems = [
     { id: "dashboard", icon: "⌂", label: "Dashboard" },
     { id: "children", icon: "♧", label: "Linked Children" },
@@ -316,21 +401,24 @@ const cancelParentSOS = async () => {
     { id: "settings", icon: "⚙", label: "Account Settings" },
     { id: "profile", icon: "♙", label: "My Profile" },
   ];
+
   if (showProfile) {
-  return (
-    <Profile
-      onBack={() => {
-        setShowProfile(false);
-        setActiveSection("dashboard");
-      }}
-    />
-  );
-}
+    return (
+      <Profile
+        onBack={() => {
+          setShowProfile(false);
+          setActiveSection("dashboard");
+        }}
+      />
+    );
+  }
+
   return (
     <div className="parent-app">
       <aside className="parent-sidebar">
         <div className="parent-brand">
           <div className="parent-brand-icon">✳</div>
+
           <div>
             <strong>
               SAFEGUARD<span>.</span>
@@ -350,7 +438,9 @@ const cancelParentSOS = async () => {
               }`}
               onClick={() => scrollToSection(item.id)}
             >
-              <span className="parent-nav-icon">{item.icon}</span>
+              <span className="parent-nav-icon">
+                {item.icon}
+              </span>
               {item.label}
             </button>
           ))}
@@ -364,13 +454,19 @@ const cancelParentSOS = async () => {
 
       <div className="parent-workspace">
         <header className="parent-topbar">
-          <span className="parent-topbar-label">Safety Monitoring</span>
+          <span className="parent-topbar-label">
+            Safety Monitoring
+          </span>
+
           <div className="parent-user">
             <span>
               Welcome, <strong>{currentUser.username}</strong>
             </span>
+
             <div className="parent-avatar">
-              {(currentUser.username || "P").charAt(0).toUpperCase()}
+              {(currentUser.username || "P")
+                .charAt(0)
+                .toUpperCase()}
             </div>
           </div>
         </header>
@@ -381,10 +477,11 @@ const cancelParentSOS = async () => {
               <span className="parent-eyebrow">OVERVIEW</span>
               <h1>Dashboard</h1>
               <p>
-                Monitor linked children, review emergency alerts, and
-                manage safety information.
+                Monitor linked children, review emergency alerts,
+                and manage safety information.
               </p>
             </div>
+
             <div className="parent-live-indicator">
               <span /> Live updates
             </div>
@@ -396,6 +493,7 @@ const cancelParentSOS = async () => {
               role="status"
             >
               {message}
+
               <button
                 className="parent-message-close"
                 onClick={() => setMessage("")}
@@ -450,13 +548,14 @@ const cancelParentSOS = async () => {
               <div className="parent-stat-icon violet">✓</div>
               <div>
                 <span>Account Status</span>
-                <strong className="parent-stat-status">Connected</strong>
+                <strong className="parent-stat-status">
+                  Connected
+                </strong>
                 <small>Parent account</small>
               </div>
             </article>
           </section>
 
-          {/* Family & Response Locations */}
           <section
             className="parent-panel parent-related-locations-panel"
             id="parent-related-locations"
@@ -465,18 +564,22 @@ const cancelParentSOS = async () => {
               <div>
                 <h2>Family &amp; Response Locations</h2>
                 <p>
-                  Parent and volunteer positions are dummy demo locations,
-                  not real GPS.
+                  Parent and volunteer positions are dummy demo
+                  locations, not real GPS.
                 </p>
               </div>
-              <span className="parent-alert-count">AUTO REFRESH</span>
+
+              <span className="parent-alert-count">
+                AUTO REFRESH
+              </span>
             </div>
 
             {relatedLocations.length === 0 ? (
               <div className="parent-empty">
                 <strong>No location records yet</strong>
                 <p>
-                  Keep this dashboard open while the demo location publisher runs.
+                  Keep this dashboard open while the demo location
+                  publisher runs.
                 </p>
               </div>
             ) : (
@@ -487,7 +590,10 @@ const cancelParentSOS = async () => {
                     key={`${item.user_id}-${item.relation}`}
                   >
                     <div className="parent-related-location-top">
-                      <strong>{item.full_name || item.username}</strong>
+                      <strong>
+                        {item.full_name || item.username}
+                      </strong>
+
                       <span>
                         {item.relation === "self"
                           ? "You"
@@ -503,7 +609,7 @@ const cancelParentSOS = async () => {
                     </p>
 
                     <strong className="parent-related-coordinates">
-                      {Number(item.latitude).toFixed(6)}, {" "}
+                      {Number(item.latitude).toFixed(6)},{" "}
                       {Number(item.longitude).toFixed(6)}
                     </strong>
 
@@ -520,7 +626,9 @@ const cancelParentSOS = async () => {
 
                     <small>
                       {item.updated_at
-                        ? `Updated ${new Date(item.updated_at).toLocaleTimeString()}`
+                        ? `Updated ${new Date(
+                            item.updated_at
+                          ).toLocaleTimeString()}`
                         : "Waiting for update"}
                     </small>
                   </article>
@@ -529,121 +637,370 @@ const cancelParentSOS = async () => {
             )}
           </section>
 
-          <section className="parent-monitor-grid" id="parent-alerts">
+          <section
+            className="parent-monitor-grid"
+            id="parent-alerts"
+          >
             <article className="parent-panel parent-sos-panel">
               <div className="parent-panel-heading">
-                <div><h2>Emergency SOS</h2><p>Raise an alert for your own safety from the parent account.</p></div>
+                <div>
+                  <h2>Emergency SOS</h2>
+                  <p>
+                    Raise an alert for your own safety from the
+                    parent account.
+                  </p>
+                </div>
+
                 <span className="parent-alert-count">SOS</span>
               </div>
-              <button type="button" className={`parent-sos-button ${parentSos?.id ? "cancel" : ""}`} onClick={parentSos?.id ? cancelParentSOS : raiseParentSOS} disabled={sosBusy}>
-                {sosBusy ? "PLEASE WAIT…" : parentSos?.id ? "CANCEL MY SOS" : "ACTIVATE EMERGENCY SOS"}
-              </button>
-              <p className="parent-sos-status">{parentSos?.id ? `Your SOS #${parentSos.id} is active.` : "No active SOS from this parent account."}</p>
-              {sosFeedback && <p className="parent-sos-feedback" role="status">{sosFeedback}</p>}
-    {parentSos?.sms_simulation && (
-  <div className="parent-sms-preview" role="status">
-    <strong>Emergency contact message preview</strong>
-    <p>Simulation only — no SMS has been sent.</p>
 
-    {parentSos.sms_simulation.recipients?.length ? (
-      <ul>
-        {parentSos.sms_simulation.recipients.map((contact, index) => (
-          <li key={`${contact.phone}-${index}`}>
-            <span>
-              {contact.recipient_name || "Emergency contact"}
-            </span>
-            <strong>{contact.phone}</strong>
-            <small>
-              {contact.status_display || "SIMULATED - NOT SENT"}
-            </small>
-          </li>
-        ))}
-      </ul>
-    ) : (
-      <small>
-        No emergency contact phone numbers are saved for this parent account.
-      </small>
-    )}
-  </div>
-)}
-              <small>Prototype only. The displayed coordinates are demo coordinates, not live GPS. SMS is not sent by this dashboard.</small>
-            </article>
-            <article className="parent-panel" id="parent-sensors">
-              <div className="parent-panel-heading"><div><h2>Sensor Monitoring</h2><p>Latest available accelerometer reading</p></div><span className={`parent-safety-badge ${sensorFall ? "danger" : "safe"}`}>{sensorFall ? "CHECK READING" : latestSensor ? "WITHIN RANGE" : "NO DATA"}</span></div>
-              {latestSensor ? <>
-                <div className={`parent-sensor-banner ${sensorFall ? "danger" : ""}`}><strong>{sensorFall ? "Possible high-impact movement detected" : "Latest reading is below the demo threshold"}</strong><span>Magnitude: {sensorMagnitude.toFixed(2)} · Threshold: 18.00</span></div>
-                <div className="parent-sensor-values">
-                  <div><span>X axis</span><strong>{Number(latestSensor.acceleration_x || 0).toFixed(2)}</strong></div>
-                  <div><span>Y axis</span><strong>{Number(latestSensor.acceleration_y || 0).toFixed(2)}</strong></div>
-                  <div><span>Z axis</span><strong>{Number(latestSensor.acceleration_z || 0).toFixed(2)}</strong></div>
-                  <div><span>Device</span><strong>{latestSensor.device_id || "TRACKER001"}</strong></div>
+              <button
+                type="button"
+                className={`parent-sos-button ${
+                  parentSos?.id ? "cancel" : ""
+                }`}
+                onClick={
+                  parentSos?.id
+                    ? cancelParentSOS
+                    : raiseParentSOS
+                }
+                disabled={sosBusy}
+              >
+                {sosBusy
+                  ? "PLEASE WAIT…"
+                  : parentSos?.id
+                    ? "CANCEL MY SOS"
+                    : "ACTIVATE EMERGENCY SOS"}
+              </button>
+
+              <p className="parent-sos-status">
+                {parentSos?.id
+                  ? `Your SOS #${parentSos.id} is active.`
+                  : "No active SOS from this parent account."}
+              </p>
+
+              {sosFeedback && (
+                <p
+                  className="parent-sos-feedback"
+                  role="status"
+                >
+                  {sosFeedback}
+                </p>
+              )}
+
+              {parentSos?.sms_simulation && (
+                <div
+                  className="parent-sms-preview"
+                  role="status"
+                >
+                  <strong>
+                    Emergency contact message preview
+                  </strong>
+
+                  <p>
+                    Simulation only — no SMS has been sent.
+                  </p>
+
+                  {parentSos.sms_simulation.recipients?.length ? (
+                    <ul>
+                      {parentSos.sms_simulation.recipients.map(
+                        (contact, index) => (
+                          <li
+                            key={`${contact.phone}-${index}`}
+                          >
+                            <span>
+                              {contact.recipient_name ||
+                                "Emergency contact"}
+                            </span>
+
+                            <strong>{contact.phone}</strong>
+
+                            <small>
+                              {contact.status_display ||
+                                "SIMULATED - NOT SENT"}
+                            </small>
+                          </li>
+                        )
+                      )}
+                    </ul>
+                  ) : (
+                    <small>
+                      No emergency contact phone numbers are
+                      saved for this parent account.
+                    </small>
+                  )}
                 </div>
-                <p className="parent-muted-note">Readings from the available sensor API; they are not guaranteed to belong to a specific linked child.</p>
-              </> : <div className="parent-empty"><div className="parent-empty-icon">⌁</div><strong>{sensorError ? "Sensor API unavailable" : "Waiting for sensor readings"}</strong><p>{sensorError || "No sensor records have been returned yet."}</p></div>}
+              )}
+
+              <small>
+                Prototype only. The displayed coordinates are
+                demo coordinates, not live GPS. SMS is not sent
+                by this dashboard.
+              </small>
+            </article>
+
+            <article
+              className="parent-panel"
+              id="parent-sensors"
+            >
+              <div className="parent-panel-heading">
+                <div>
+                  <h2>Sensor Monitoring</h2>
+                  <p>Latest available accelerometer reading</p>
+                </div>
+
+                <span
+                  className={`parent-safety-badge ${
+                    sensorFall
+                      ? "danger"
+                      : "safe"
+                  }`}
+                >
+                  {sensorFall
+                    ? "CHECK READING"
+                    : latestSensor
+                      ? "WITHIN RANGE"
+                      : "NO DATA"}
+                </span>
+              </div>
+
+              {latestSensor ? (
+                <>
+                  <div
+                    className={`parent-sensor-banner ${
+                      sensorFall ? "danger" : ""
+                    }`}
+                  >
+                    <strong>
+                      {sensorFall
+                        ? "Possible high-impact movement detected"
+                        : "Latest reading is below the demo threshold"}
+                    </strong>
+
+                    <span>
+                      Magnitude: {sensorMagnitude.toFixed(2)} ·
+                      Threshold: 18.00
+                    </span>
+                  </div>
+
+                  <div className="parent-sensor-values">
+                    <div>
+                      <span>X axis</span>
+                      <strong>
+                        {Number(
+                          latestSensor.acceleration_x || 0
+                        ).toFixed(2)}
+                      </strong>
+                    </div>
+
+                    <div>
+                      <span>Y axis</span>
+                      <strong>
+                        {Number(
+                          latestSensor.acceleration_y || 0
+                        ).toFixed(2)}
+                      </strong>
+                    </div>
+
+                    <div>
+                      <span>Z axis</span>
+                      <strong>
+                        {Number(
+                          latestSensor.acceleration_z || 0
+                        ).toFixed(2)}
+                      </strong>
+                    </div>
+
+                    <div>
+                      <span>Device</span>
+                      <strong>
+                        {latestSensor.device_id || "TRACKER001"}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <p className="parent-muted-note">
+                    Readings from the available sensor API; they
+                    are not guaranteed to belong to a specific
+                    linked child.
+                  </p>
+                </>
+              ) : (
+                <div className="parent-empty">
+                  <div className="parent-empty-icon">⌁</div>
+
+                  <strong>
+                    {sensorError
+                      ? "Sensor API unavailable"
+                      : "Waiting for sensor readings"}
+                  </strong>
+
+                  <p>
+                    {sensorError ||
+                      "No sensor records have been returned yet."}
+                  </p>
+                </div>
+              )}
             </article>
           </section>
 
-          <section className="parent-safety-section" id="parent-safety">
+          <section
+            className="parent-safety-section"
+            id="parent-safety"
+          >
             <div className="parent-safety-heading">
               <div>
-                <span className="parent-eyebrow">CHILD SAFETY</span>
+                <span className="parent-eyebrow">
+                  CHILD SAFETY
+                </span>
+
                 <h2>Safety Overview</h2>
-                <p>Review emergency status and location information reported for your linked children.</p>
+
+                <p>
+                  Review emergency status and location information
+                  reported for your linked children.
+                </p>
               </div>
-              <span className={`parent-safety-badge ${activeEmergencies.length ? "danger" : "safe"}`}>
-                {activeEmergencies.length ? "ATTENTION NEEDED" : "NO ACTIVE ALERTS"}
+
+              <span
+                className={`parent-safety-badge ${
+                  activeEmergencies.length
+                    ? "danger"
+                    : "safe"
+                }`}
+              >
+                {activeEmergencies.length
+                  ? "ATTENTION NEEDED"
+                  : "NO ACTIVE ALERTS"}
               </span>
             </div>
+
             <div className="parent-safety-grid">
               <article className="parent-safety-card">
-                <div className="parent-safety-card-icon red">!</div>
+                <div className="parent-safety-card-icon red">
+                  !
+                </div>
+
                 <div>
                   <span>Emergency Status</span>
-                  <strong>{activeEmergencies.length ? "Alert active" : "No active emergency"}</strong>
-                  <small>{activeEmergencies.length ? `${activeEmergencies.length} unresolved alert(s) from linked children` : "No unresolved child alerts currently reported"}</small>
+
+                  <strong>
+                    {activeEmergencies.length
+                      ? "Alert active"
+                      : "No active emergency"}
+                  </strong>
+
+                  <small>
+                    {activeEmergencies.length
+                      ? `${activeEmergencies.length} unresolved alert(s) from linked children`
+                      : "No unresolved child alerts currently reported"}
+                  </small>
                 </div>
               </article>
+
               <article className="parent-safety-card">
-                <div className="parent-safety-card-icon blue">⌖</div>
+                <div className="parent-safety-card-icon blue">
+                  ⌖
+                </div>
+
                 <div>
                   <span>Live Location</span>
-                  <strong>{liveLocations.length ? `${liveLocations.length} live location(s)` : "No live location yet"}</strong>
-                  <small>{locationError || "Latest GPS locations shared by linked children in the supported Bengaluru area."}</small>
+
+                  <strong>
+                    {liveLocations.length
+                      ? `${liveLocations.length} live location(s)`
+                      : "No live location yet"}
+                  </strong>
+
+                  <small>
+                    {locationError ||
+                      "Latest GPS locations shared by linked children in the supported Bengaluru area."}
+                  </small>
+
                   {liveLocations.length > 0 && (
                     <div className="parent-live-location-list">
                       {liveLocations.map((location) => (
                         <p key={location.user_id}>
-                          <strong>{location.child_full_name || location.child_username}</strong>
+                          <strong>
+                            {location.child_full_name ||
+                              location.child_username}
+                          </strong>
                           {" · "}
-                          {location.updated_at ? `Updated ${new Date(location.updated_at).toLocaleTimeString()}` : "Recently updated"}
+                          {location.updated_at
+                            ? `Updated ${new Date(
+                                location.updated_at
+                              ).toLocaleTimeString()}`
+                            : "Recently updated"}
                           {" · "}
-                          <a className="parent-map-link" href={location.maps_url || `https://www.google.com/maps?q=${location.latitude},${location.longitude}`} target="_blank" rel="noreferrer">Open live location ↗</a>
+
+                          <a
+                            className="parent-map-link"
+                            href={
+                              location.maps_url ||
+                              `https://www.google.com/maps?q=${location.latitude},${location.longitude}`
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Open live location ↗
+                          </a>
                         </p>
                       ))}
                     </div>
                   )}
                 </div>
               </article>
+
               <article className="parent-safety-card">
-                <div className="parent-safety-card-icon violet">↯</div>
+                <div className="parent-safety-card-icon violet">
+                  ↯
+                </div>
+
                 <div>
                   <span>Fall Detection</span>
-                  <strong>{activeEmergencies.some((item) => /fall/i.test(item.description || "")) ? "Possible fall alert" : "No fall alert reported"}</strong>
-                  <small>Based on emergency reports returned by the server; this is not a live sensor feed.</small>
+
+                  <strong>
+                    {activeEmergencies.some((item) =>
+                      /fall/i.test(item.description || "")
+                    )
+                      ? "Possible fall alert"
+                      : "No fall alert reported"}
+                  </strong>
+
+                  <small>
+                    Based on emergency reports returned by the
+                    server; this is not a live sensor feed.
+                  </small>
                 </div>
               </article>
+
               <article className="parent-safety-card">
-                <div className="parent-safety-card-icon teal">▣</div>
+                <div className="parent-safety-card-icon teal">
+                  ▣
+                </div>
+
                 <div>
-                  <span>Sensor & Device Status</span>
+                  <span>Sensor &amp; Device Status</span>
+
                   <strong>Not connected to parent view</strong>
-                  <small>The current parent API does not provide child sensor readings or hardware status, so no readings are invented here.</small>
+
+                  <small>
+                    The current parent API does not provide child
+                    sensor readings or hardware status, so no
+                    readings are invented here.
+                  </small>
                 </div>
               </article>
             </div>
+
             <div className="parent-safety-note">
               <strong>Need immediate help?</strong>
-              <span>This dashboard does not contact emergency services automatically. If your child may be in immediate danger, call <a href="tel:112">112</a>.</span>
+
+              <span>
+                This dashboard does not contact emergency services
+                automatically. If your child may be in immediate
+                danger, call <a href="tel:112">112</a>.
+              </span>
             </div>
           </section>
 
@@ -658,6 +1015,7 @@ const cancelParentSOS = async () => {
                     <h2>Linked Children</h2>
                     <p>Accounts connected to your profile</p>
                   </div>
+
                   <span className="parent-count-pill">
                     {children.length}
                   </span>
@@ -666,7 +1024,9 @@ const cancelParentSOS = async () => {
                 {children.length === 0 ? (
                   <div className="parent-empty">
                     <div className="parent-empty-icon">♧</div>
+
                     <strong>No linked children yet</strong>
+
                     <p>
                       Link a child using the temporary code from
                       their account.
@@ -694,10 +1054,12 @@ const cancelParentSOS = async () => {
                           <div className="parent-child-avatar">
                             {username.charAt(0).toUpperCase()}
                           </div>
+
                           <div className="parent-child-details">
                             <strong>{username}</strong>
                             <span>Linked account</span>
                           </div>
+
                           <span className="parent-linked-status">
                             <i /> Linked
                           </span>
@@ -708,12 +1070,18 @@ const cancelParentSOS = async () => {
                 )}
               </section>
 
-              <section className="parent-panel" id="parent-link">
+              <section
+                className="parent-panel"
+                id="parent-link"
+              >
                 <div className="parent-panel-heading">
                   <div>
                     <h2>Link a Child Account</h2>
-                    <p>Connect using a temporary pairing code</p>
+                    <p>
+                      Connect using a temporary pairing code
+                    </p>
                   </div>
+
                   <div className="parent-link-icon">↗</div>
                 </div>
 
@@ -730,6 +1098,7 @@ const cancelParentSOS = async () => {
                   <label htmlFor="parent-pairing-code">
                     Child's pairing code
                   </label>
+
                   <input
                     id="parent-pairing-code"
                     value={enteredCode}
@@ -740,8 +1109,11 @@ const cancelParentSOS = async () => {
                     autoComplete="off"
                     required
                   />
+
                   <button type="submit" disabled={loading}>
-                    {loading ? "Linking account..." : "Link Child"}
+                    {loading
+                      ? "Linking account..."
+                      : "Link Child"}
                   </button>
                 </form>
               </section>
@@ -755,10 +1127,12 @@ const cancelParentSOS = async () => {
                     <h2>Emergency Contacts</h2>
                     <p>Contact management</p>
                   </div>
+
                   <span className="parent-coming-soon">
                     Not connected
                   </span>
                 </div>
+
                 <div className="parent-info-note">
                   Emergency contact management has not been
                   connected to the backend yet. No contacts are
@@ -776,10 +1150,12 @@ const cancelParentSOS = async () => {
                     <p>Your signed-in account</p>
                   </div>
                 </div>
+
                 <div className="parent-settings-row">
                   <span>Username</span>
                   <strong>{currentUser.username}</strong>
                 </div>
+
                 <div className="parent-settings-row">
                   <span>Account role</span>
                   <strong>Parent</strong>
@@ -796,9 +1172,12 @@ const cancelParentSOS = async () => {
                   <h2>Emergency Alerts</h2>
                   <p>Latest records from linked children</p>
                 </div>
+
                 <span
                   className={`parent-alert-count ${
-                    activeEmergencies.length ? "has-alerts" : ""
+                    activeEmergencies.length
+                      ? "has-alerts"
+                      : ""
                   }`}
                 >
                   {activeEmergencies.length} active
@@ -808,7 +1187,9 @@ const cancelParentSOS = async () => {
               {activeEmergencies.length === 0 ? (
                 <div className="parent-empty">
                   <div className="parent-empty-icon">✓</div>
+
                   <strong>No emergency records</strong>
+
                   <p>
                     Alerts from linked children will appear here
                     when records are available.
@@ -845,6 +1226,7 @@ const cancelParentSOS = async () => {
                             <strong>
                               {emergency.child_username || "Child"}
                             </strong>
+
                             <span
                               className={`parent-status ${
                                 ["resolved", "closed", "cancelled"].includes(
@@ -859,23 +1241,59 @@ const cancelParentSOS = async () => {
                           </div>
 
                           <p>
-                            {emergency.description || "Emergency alert"}
+                            {emergency.description ||
+                              "Emergency alert"}
                           </p>
 
                           <div className="parent-child-emergency-contact">
-                            <strong>Child emergency contact</strong>
+                            <strong>
+                              Child emergency contact
+                            </strong>
+
                             <p>
-                              {emergency.emergency_contact_name || "Name not saved"}
+                              {emergency.emergency_contact_name ||
+                                "Name not saved"}
+
                               {emergency.emergency_contact_phone ? (
-                                <> · <a href={`tel:${emergency.emergency_contact_phone}`}>{emergency.emergency_contact_phone}</a></>
-                              ) : " · Phone number not saved"}
+                                <>
+                                  {" · "}
+                                  <a
+                                    href={`tel:${emergency.emergency_contact_phone}`}
+                                  >
+                                    {emergency.emergency_contact_phone}
+                                  </a>
+                                </>
+                              ) : (
+                                " · Phone number not saved"
+                              )}
                             </p>
                           </div>
 
-                          <p style={{ margin: "8px 0", fontSize: "12px", color: "#475569" }}>
-                            Assigned volunteer: <strong>{emergency.assigned_volunteer || "Not assigned yet"}</strong>
+                          <p
+                            style={{
+                              margin: "8px 0",
+                              fontSize: "12px",
+                              color: "#475569",
+                            }}
+                          >
+                            Assigned volunteer:{" "}
+                            <strong>
+                              {emergency.assigned_volunteer ||
+                                "Not assigned yet"}
+                            </strong>
                           </p>
-                          {emergency.location_is_simulated && <p style={{ margin: "5px 0", fontSize: "11px", color: "#9f1239" }}>Demo location only — this is not live GPS.</p>}
+
+                          {emergency.location_is_simulated && (
+                            <p
+                              style={{
+                                margin: "5px 0",
+                                fontSize: "11px",
+                                color: "#9f1239",
+                              }}
+                            >
+                              Demo location only — this is not live GPS.
+                            </p>
+                          )}
 
                           {emergency.created_at && (
                             <time>
@@ -886,22 +1304,37 @@ const cancelParentSOS = async () => {
                           )}
 
                           {(() => {
-                            const liveLocation = liveLocations.find((item) =>
-                              item.child_username === emergency.child_username
+                            const liveLocation = liveLocations.find(
+                              (item) =>
+                                item.child_username ===
+                                emergency.child_username
                             );
-                            const latitude = liveLocation?.latitude ?? emergency.latitude;
-                            const longitude = liveLocation?.longitude ?? emergency.longitude;
-                            return latitude != null && longitude != null ? (
+
+                            const latitude =
+                              liveLocation?.latitude ??
+                              emergency.latitude;
+
+                            const longitude =
+                              liveLocation?.longitude ??
+                              emergency.longitude;
+
+                            return latitude != null &&
+                              longitude != null ? (
                               <a
                                 className="parent-map-link"
                                 href={`https://www.google.com/maps?q=${latitude},${longitude}`}
                                 target="_blank"
                                 rel="noreferrer"
                               >
-                                ⌖ {liveLocation ? "View live location on Maps" : "View reported location on Maps"}
+                                ⌖{" "}
+                                {liveLocation
+                                  ? "View live location on Maps"
+                                  : "View reported location on Maps"}
                               </a>
                             ) : (
-                              <span className="parent-no-location">Live location unavailable</span>
+                              <span className="parent-no-location">
+                                Live location unavailable
+                              </span>
                             );
                           })()}
 
@@ -916,13 +1349,17 @@ const cancelParentSOS = async () => {
                                   type="button"
                                   className="parent-acknowledge-button"
                                   disabled={
-                                    acknowledgingId === notification.id
+                                    acknowledgingId ===
+                                    notification.id
                                   }
                                   onClick={() =>
-                                    acknowledgeNotification(notification.id)
+                                    acknowledgeNotification(
+                                      notification.id
+                                    )
                                   }
                                 >
-                                  {acknowledgingId === notification.id
+                                  {acknowledgingId ===
+                                  notification.id
                                     ? "Acknowledging..."
                                     : "Acknowledge Alert"}
                                 </button>
@@ -935,8 +1372,6 @@ const cancelParentSOS = async () => {
                   })}
                 </div>
               )}
-
-
             </section>
           </div>
 
