@@ -1,6 +1,7 @@
 
 import { useState } from "react";
 import "./Register.css";
+import { apiFetch } from "./api";
 
 export default function Register({ onRegistered, onShowLogin }) {
   const [form, setForm] = useState({
@@ -51,7 +52,7 @@ export default function Register({ onRegistered, onShowLogin }) {
       formData.append("profile_photo", profilePhoto);
       formData.append("identity_document", identityDocument);
 
-      const response = await fetch("/api/accounts/register/", {
+      const response = await apiFetch("/api/accounts/register/", {
         method: "POST",
         body: formData,
       });
