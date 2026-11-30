@@ -77,7 +77,10 @@ export default function LandingPage({ onGetStarted }) {
             </div>
           </div>
 
-          <div className="landing-visual" aria-label="Safety system illustration">
+          <div
+            className="landing-visual"
+            aria-label="Safety system illustration"
+          >
             <div className="radar radar-one" />
             <div className="radar radar-two" />
             <div className="radar radar-three" />
@@ -91,17 +94,29 @@ export default function LandingPage({ onGetStarted }) {
 
             <div className="feature-node node-fall">
               <span className="node-icon">⌁</span>
-              <span>Fall<br />Detection</span>
+              <span>
+                Fall
+                <br />
+                Detection
+              </span>
             </div>
 
             <div className="feature-node node-emergency">
               <span className="node-icon">♧</span>
-              <span>Emergency<br />Response</span>
+              <span>
+                Emergency
+                <br />
+                Response
+              </span>
             </div>
 
             <div className="feature-node node-location">
               <span className="node-icon">⌖</span>
-              <span>Real-time<br />Tracking</span>
+              <span>
+                Real-time
+                <br />
+                Tracking
+              </span>
             </div>
           </div>
         </section>
@@ -147,15 +162,19 @@ export default function LandingPage({ onGetStarted }) {
         </section>
       </main>
 
-      
-<footer className="landing-footer">
-  <span>SAFEGUARD<span className="footer-dot">.</span></span>
-  <span>Intelligent Safety System · Project Prototype</span>
-  <span>
-    © {new Date().getFullYear()} SAFEGUARD. All rights reserved.
-  </span>
-</footer>
+      <footer className="landing-footer">
+        <span>
+          SAFEGUARD<span className="footer-dot">.</span>
+        </span>
 
+        <span>
+          Intelligent Safety System · Project Prototype
+        </span>
+
+        <span>
+          © {new Date().getFullYear()} SAFEGUARD. All rights reserved.
+        </span>
+      </footer>
     </div>
   );
 }
