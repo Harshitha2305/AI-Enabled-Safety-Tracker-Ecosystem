@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from "react";
 import "./Profile.css";
-import { apiFetch } from "./api";
+import { apiFetch, resolveMediaUrl } from "./api";
 
 const API_BASE = "/api/accounts/";
 
@@ -389,9 +389,9 @@ function Profile({ onBack }) {
         <div className="profile-avatar">
           {profile.profile_photo ? (
             <img
-              src={profile.profile_photo}
-              alt="Your profile"
-            />
+  src={resolveMediaUrl(profile.profile_photo)}
+  alt="Your profile"
+/>
           ) : (
             <span>
               {(profile.full_name || profile.username || "U")
