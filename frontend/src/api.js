@@ -10,3 +10,20 @@ export const apiFetch = (endpoint, options = {}) => {
 
   return fetch(`${API_BASE_URL}${path}`, options);
 };
+
+export const resolveMediaUrl = (url) => {
+  if (!url) return "";
+
+  // Preserve absolute URLs and browser-generated URLs.
+  if (
+    /^(https?:)?\/\//i.test(url) ||
+    url.startsWith("data:") ||
+    url.startsWith("blob:")
+  ) {
+    return url;
+  }
+
+  const path = url.startsWith("/") ? url : `/${url}`;
+
+  return `${API_BASE_URL}${path}`;
+};
