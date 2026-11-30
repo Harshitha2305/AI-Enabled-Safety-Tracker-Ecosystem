@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { apiFetch } from "./api";
 import "./App.css";
 import Login from "./login.jsx";
 import Register from "./Register.jsx";
@@ -66,7 +67,7 @@ const [simulationScenario, setSimulationScenario] = useState("normal");
 
   const fetchSensorData = async () => {
     try {
-      const response = await fetch("/api/sensor-data/all/");
+      const response = await apiFetch("/api/sensor-data/all/");
       if (!response.ok) throw new Error("Failed to fetch sensor data");
       const data = await response.json();
       setSensorData(data);
@@ -83,7 +84,7 @@ const [simulationScenario, setSimulationScenario] = useState("normal");
   // Fetch the latest MAX9814 reading from Django.
   const fetchSoundData = async () => {
     try {
-      const response = await fetch("/api/sensor-data/sound/latest/");
+      const response = await apiFetch("/api/sensor-data/sound/latest/");
       if (!response.ok) {
         throw new Error(`Sound API returned HTTP ${response.status}`);
       }
@@ -98,7 +99,7 @@ const [simulationScenario, setSimulationScenario] = useState("normal");
     }
   };
 
-  
+
 const raiseAutomaticSOS = async () => {
   if (autoSosTriggered.current || currentUser?.role !== "user") return;
 
@@ -110,7 +111,7 @@ const raiseAutomaticSOS = async () => {
 
   autoSosTriggered.current = true;
   try {
-    const response = await fetch("/api/alerts/raise/", {
+    const response = await apiFetch("/api/alerts/raise/", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -169,7 +170,7 @@ const simulateSensor = async (scenario) => {
   setSimulationMessage("");
 
   try {
-    const response = await fetch("/api/sensor-data/send/", {
+    const response = await apiFetch("/api/sensor-data/send/", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ device_id: "TRACKER001-SIM", ...readings[scenario] }),
@@ -214,7 +215,7 @@ const simulateSensor = async (scenario) => {
   setEmergenciesLoading(true);
 
   try {
-    const response = await fetch("/api/alerts/active/", {
+    const response = await apiFetch("/api/alerts/active/", {
       headers: {
         Authorization: `Token ${token}`,
       },
@@ -308,7 +309,7 @@ let tick = 0;
       });
 
       try {
-        const response = await fetch("/api/alerts/location/update/", {
+        const response = await apiFetch("/api/alerts/location/update/", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -366,7 +367,7 @@ let tick = 0;
       setLiveGps(coords);
 
       try {
-        const response = await fetch("/api/alerts/location/update/", {
+        const response = await apiFetch("/api/alerts/location/update/", {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
@@ -435,10 +436,10 @@ useEffect(() => {
   const loadParentSafetyData = async () => {
     try {
       const [notificationResponse, locationResponse] = await Promise.all([
-        fetch("/api/alerts/notifications/", {
+        apiFetch("/api/alerts/notifications/", {
           headers: { Authorization: `Token ${token}` },
         }),
-        fetch("/api/alerts/related/locations/", {
+        apiFetch("/api/alerts/related/locations/", {
           headers: { Authorization: `Token ${token}` },
         }),
       ]);
@@ -485,7 +486,7 @@ const acknowledgeParentSosNotification = async (notificationId) => {
   setAcknowledgingParentNotification(notificationId);
 
   try {
-    const response = await fetch(
+    const response = await apiFetch(
       `/api/alerts/notifications/${notificationId}/acknowledge/`,
       {
         method: "POST",
@@ -549,7 +550,7 @@ const acknowledgeParentSosNotification = async (notificationId) => {
     let active = true;
     const syncMySOS = async () => {
       try {
-        const response = await fetch("/api/alerts/my-sos/", {
+        const response = await apiFetch("/api/alerts/my-sos/", {
           cache: "no-store",
           headers: { Authorization: `Token ${token}` },
         });
@@ -586,7 +587,7 @@ const acknowledgeParentSosNotification = async (notificationId) => {
     if (currentUser?.role !== "user") {
       setSosMessage("SOS alerts are available to registered user accounts.");
       return;
-    
+
     }
     const token = localStorage.getItem("authToken");
     if (!token) {
@@ -597,7 +598,7 @@ const acknowledgeParentSosNotification = async (notificationId) => {
     setSosLoading(true);
     setSosMessage("");
     try {
-      const response = await fetch("/api/alerts/raise/", {
+      const response = await apiFetch("/api/alerts/raise/", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Token ${token}` },
         body: JSON.stringify({
@@ -661,7 +662,7 @@ const handleCancelSOS = async () => {
   setSosMessage("");
 
   try {
-    const response = await fetch(
+    const response = await apiFetch(
       `/api/alerts/${emergencyId}/cancel/`,
       {
         method: "POST",
@@ -718,7 +719,7 @@ const handleCancelSOS = async () => {
   setVolunteerMessage("");
 
   try {
-    const response = await fetch(`/api/alerts/${id}/respond/`, {
+    const response = await apiFetch(`/api/alerts/${id}/respond/`, {
       method: "POST",
       headers: {
         Authorization: `Token ${token}`,
@@ -998,7 +999,7 @@ const handleLogout = () => {
       </aside>
 
       <main className="main-area" id="dashboard">
-        <header className="topbar">
+              <header className="topbar">
           <div><div className="breadcrumb">WORKSPACE <span>/</span> OVERVIEW</div><h1>Dashboard</h1><p className="page-subtitle">Real-time environmental and safety monitoring</p></div>
           <div className="topbar-right"><div className={`system-pill ${error ? "is-offline" : ""}`}><span className="system-dot" />{error ? "Sensor API Offline" : "System Online"}</div><div className="user-chip"><div className="avatar">{(currentUser.username || "U").slice(0,1).toUpperCase()}</div><div><strong>{currentUser.username}</strong><small>{currentUser.role || "User"} account</small></div></div></div>
         </header>
@@ -1142,7 +1143,7 @@ const handleLogout = () => {
     )}
   </article>
 )}
-          
+
 <article className="panel sos-panel" id="alerts">
   <div className="panel-heading">
     <div className="heading-icon red-icon">♧</div>
@@ -1261,7 +1262,7 @@ const handleLogout = () => {
             <p className="fine-print">Prototype indicator only; not a certified emergency detection system.</p>
           </article>
 
-          
+
 <article className="panel simulation-panel" id="simulation">
   <div className="panel-heading">
     <div className="heading-icon blue-icon">⌁</div>
@@ -1273,7 +1274,7 @@ const handleLogout = () => {
   </div>
 
   <div className="simulation-actions">
-    
+
 <button
   type="button"
   onClick={() => setAutoSimulation((previous) => !previous)}
