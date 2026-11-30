@@ -1,5 +1,7 @@
+
 import { useEffect, useState } from "react";
 import "./Profile.css";
+import { apiFetch } from "./api";
 
 const API_BASE = "/api/accounts/";
 
@@ -26,7 +28,7 @@ function Profile({ onBack }) {
   const token = localStorage.getItem("authToken");
 
   const authHeaders = {
-    Authorization: `Token ${localStorage.getItem("authToken")}`,
+    Authorization: `Token ${token}`,
   };
 
   async function readResponse(response) {
@@ -42,6 +44,7 @@ function Profile({ onBack }) {
               : typeof value === "string"
                 ? value
                 : JSON.stringify(value);
+
             return `${key}: ${detail}`;
           })
           .join("\n") ||
@@ -54,7 +57,7 @@ function Profile({ onBack }) {
   }
 
   async function loadProfile() {
-    const response = await fetch(`${API_BASE}profile/`, {
+    const response = await apiFetch(`${API_BASE}profile/`, {
       headers: authHeaders,
     });
 
@@ -62,9 +65,12 @@ function Profile({ onBack }) {
   }
 
   async function loadContacts() {
-    const response = await fetch(`${API_BASE}emergency-contacts/`, {
-      headers: authHeaders,
-    });
+    const response = await apiFetch(
+      `${API_BASE}emergency-contacts/`,
+      {
+        headers: authHeaders,
+      }
+    );
 
     return readResponse(response);
   }
@@ -75,7 +81,9 @@ function Profile({ onBack }) {
 
     try {
       if (!token) {
-        throw new Error("Your login session was not found. Please sign in again.");
+        throw new Error(
+          "Your login session was not found. Please sign in again."
+        );
       }
 
       const [profileData, contactData] = await Promise.all([
@@ -84,12 +92,14 @@ function Profile({ onBack }) {
       ]);
 
       setProfile(profileData);
+
       setForm({
         full_name: profileData.full_name || "",
         phone: profileData.phone || "",
         address: profileData.address || "",
         date_of_birth: profileData.date_of_birth || "",
       });
+
       setContacts(contactData);
     } catch (err) {
       setError(err.message || "Unable to load your profile.");
@@ -106,16 +116,25 @@ function Profile({ onBack }) {
 
   function updateForm(event) {
     const { name, value } = event.target;
-    setForm((previous) => ({ ...previous, [name]: value }));
+
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
   }
 
   function updateContactForm(event) {
     const { name, value } = event.target;
-    setContactForm((previous) => ({ ...previous, [name]: value }));
+
+    setContactForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
   }
 
   async function saveProfile(event) {
     event.preventDefault();
+
     setError("");
     setSuccess("");
     setSavingProfile(true);
@@ -131,7 +150,7 @@ function Profile({ onBack }) {
         body.append("profile_photo", photo);
       }
 
-      const response = await fetch(`${API_BASE}profile/`, {
+      const response = await apiFetch(`${API_BASE}profile/`, {
         method: "PATCH",
         headers: authHeaders,
         body,
@@ -139,11 +158,20 @@ function Profile({ onBack }) {
 
       const updatedProfile = await readResponse(response);
 
-      setProfile((previous) => ({ ...previous, ...updatedProfile }));
+      setProfile((previous) => ({
+        ...previous,
+        ...updatedProfile,
+      }));
+
       setPhoto(null);
-      setSuccess("Your profile has been updated successfully.");
+
+      setSuccess(
+        "Your profile has been updated successfully."
+      );
     } catch (err) {
-      setError(err.message || "Unable to update your profile.");
+      setError(
+        err.message || "Unable to update your profile."
+      );
     } finally {
       setSavingProfile(false);
     }
@@ -156,17 +184,19 @@ function Profile({ onBack }) {
 
   async function saveContact(event) {
     event.preventDefault();
+
     setError("");
     setSuccess("");
     setSavingContact(true);
 
     try {
       const isEditing = editingId !== null;
+
       const url = isEditing
         ? `${API_BASE}emergency-contacts/${editingId}/`
         : `${API_BASE}emergency-contacts/`;
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: isEditing ? "PATCH" : "POST",
         headers: {
           ...authHeaders,
@@ -180,18 +210,31 @@ function Profile({ onBack }) {
       if (isEditing) {
         setContacts((previous) =>
           previous.map((contact) =>
-            contact.id === editingId ? savedContact : contact
+            contact.id === editingId
+              ? savedContact
+              : contact
           )
         );
-        setSuccess("Emergency contact updated successfully.");
+
+        setSuccess(
+          "Emergency contact updated successfully."
+        );
       } else {
-        setContacts((previous) => [...previous, savedContact]);
-        setSuccess("Emergency contact added successfully.");
+        setContacts((previous) => [
+          ...previous,
+          savedContact,
+        ]);
+
+        setSuccess(
+          "Emergency contact added successfully."
+        );
       }
 
       resetContactForm();
     } catch (err) {
-      setError(err.message || "Unable to save the emergency contact.");
+      setError(
+        err.message || "Unable to save the emergency contact."
+      );
     } finally {
       setSavingContact(false);
     }
@@ -199,13 +242,16 @@ function Profile({ onBack }) {
 
   function startEditing(contact) {
     setEditingId(contact.id);
+
     setContactForm({
       name: contact.name,
       phone: contact.phone,
       relationship: contact.relationship,
     });
+
     setError("");
     setSuccess("");
+
     document.getElementById("contact-editor")?.scrollIntoView({
       behavior: "smooth",
       block: "center",
@@ -223,7 +269,7 @@ function Profile({ onBack }) {
     setSuccess("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE}emergency-contacts/${contactId}/`,
         {
           method: "DELETE",
@@ -236,23 +282,31 @@ function Profile({ onBack }) {
       }
 
       setContacts((previous) =>
-        previous.filter((contact) => contact.id !== contactId)
+        previous.filter(
+          (contact) => contact.id !== contactId
+        )
       );
 
       if (editingId === contactId) {
         resetContactForm();
       }
 
-      setSuccess("Emergency contact deleted successfully.");
+      setSuccess(
+        "Emergency contact deleted successfully."
+      );
     } catch (err) {
-      setError(err.message || "Unable to delete the contact.");
+      setError(
+        err.message || "Unable to delete the contact."
+      );
     }
   }
 
   if (loading) {
     return (
       <div className="profile-page">
-        <div className="profile-loading">Loading your profile...</div>
+        <div className="profile-loading">
+          Loading your profile...
+        </div>
       </div>
     );
   }
@@ -261,12 +315,22 @@ function Profile({ onBack }) {
     return (
       <div className="profile-page">
         <div className="profile-card profile-load-error">
-          <p className="profile-error">{error || "Unable to load your profile."}</p>
-          <button className="profile-primary-button" onClick={loadPage}>
+          <p className="profile-error">
+            {error || "Unable to load your profile."}
+          </p>
+
+          <button
+            className="profile-primary-button"
+            onClick={loadPage}
+          >
             Try again
           </button>
+
           {onBack && (
-            <button className="profile-secondary-button" onClick={onBack}>
+            <button
+              className="profile-secondary-button"
+              onClick={onBack}
+            >
               Back to dashboard
             </button>
           )}
@@ -287,26 +351,36 @@ function Profile({ onBack }) {
         <div>
           <p className="profile-eyebrow">ACCOUNT SETTINGS</p>
           <h1>My Profile</h1>
+
           <p className="profile-header-subtitle">
             Manage your personal information and emergency contacts.
           </p>
         </div>
 
         {onBack && (
-          <button className="profile-back-button" onClick={onBack}>
+          <button
+            className="profile-back-button"
+            onClick={onBack}
+          >
             ← Back to dashboard
           </button>
         )}
       </header>
 
       {error && (
-        <div className="profile-message profile-error" role="alert">
+        <div
+          className="profile-message profile-error"
+          role="alert"
+        >
           {error}
         </div>
       )}
 
       {success && (
-        <div className="profile-message profile-success" role="status">
+        <div
+          className="profile-message profile-success"
+          role="status"
+        >
           {success}
         </div>
       )}
@@ -328,10 +402,17 @@ function Profile({ onBack }) {
         </div>
 
         <div className="profile-identity-details">
-          <h2>{profile.full_name || profile.username}</h2>
+          <h2>
+            {profile.full_name || profile.username}
+          </h2>
+
           <p>{profile.email}</p>
+
           <div className="profile-tags">
-            <span className="profile-tag">{roleLabel}</span>
+            <span className="profile-tag">
+              {roleLabel}
+            </span>
+
             <span
               className={`profile-tag ${
                 profile.verification_status === "verified"
@@ -339,8 +420,9 @@ function Profile({ onBack }) {
                   : ""
               }`}
             >
-              {String(profile.verification_status || "incomplete")
-                .replaceAll("_", " ")}
+              {String(
+                profile.verification_status || "incomplete"
+              ).replaceAll("_", " ")}
             </span>
           </div>
         </div>
@@ -354,10 +436,16 @@ function Profile({ onBack }) {
           </div>
         </div>
 
-        <form className="profile-form" onSubmit={saveProfile}>
+        <form
+          className="profile-form"
+          onSubmit={saveProfile}
+        >
           <div className="profile-form-grid">
             <div className="profile-field">
-              <label htmlFor="profile-username">Username</label>
+              <label htmlFor="profile-username">
+                Username
+              </label>
+
               <input
                 id="profile-username"
                 value={profile.username || ""}
@@ -366,7 +454,10 @@ function Profile({ onBack }) {
             </div>
 
             <div className="profile-field">
-              <label htmlFor="profile-email">Email address</label>
+              <label htmlFor="profile-email">
+                Email address
+              </label>
+
               <input
                 id="profile-email"
                 type="email"
@@ -376,7 +467,10 @@ function Profile({ onBack }) {
             </div>
 
             <div className="profile-field">
-              <label htmlFor="profile-full-name">Full legal name</label>
+              <label htmlFor="profile-full-name">
+                Full legal name
+              </label>
+
               <input
                 id="profile-full-name"
                 name="full_name"
@@ -388,7 +482,10 @@ function Profile({ onBack }) {
             </div>
 
             <div className="profile-field">
-              <label htmlFor="profile-phone">Mobile number</label>
+              <label htmlFor="profile-phone">
+                Mobile number
+              </label>
+
               <input
                 id="profile-phone"
                 name="phone"
@@ -400,7 +497,10 @@ function Profile({ onBack }) {
             </div>
 
             <div className="profile-field">
-              <label htmlFor="profile-dob">Date of birth</label>
+              <label htmlFor="profile-dob">
+                Date of birth
+              </label>
+
               <input
                 id="profile-dob"
                 name="date_of_birth"
@@ -412,7 +512,10 @@ function Profile({ onBack }) {
             </div>
 
             <div className="profile-field profile-field-full">
-              <label htmlFor="profile-address">Residential address</label>
+              <label htmlFor="profile-address">
+                Residential address
+              </label>
+
               <textarea
                 id="profile-address"
                 name="address"
@@ -424,16 +527,24 @@ function Profile({ onBack }) {
             </div>
 
             <div className="profile-field profile-field-full">
-              <label htmlFor="profile-photo">Change profile photo</label>
+              <label htmlFor="profile-photo">
+                Change profile photo
+              </label>
+
               <input
                 id="profile-photo"
                 type="file"
                 accept=".jpg,.jpeg,.png,image/jpeg,image/png"
                 onChange={(event) =>
-                  setPhoto(event.target.files?.[0] || null)
+                  setPhoto(
+                    event.target.files?.[0] || null
+                  )
                 }
               />
-              <small>JPG or PNG. Leave empty to keep your current photo.</small>
+
+              <small>
+                JPG or PNG. Leave empty to keep your current photo.
+              </small>
             </div>
           </div>
 
@@ -443,7 +554,9 @@ function Profile({ onBack }) {
               className="profile-primary-button"
               disabled={savingProfile}
             >
-              {savingProfile ? "Saving..." : "Save profile"}
+              {savingProfile
+                ? "Saving..."
+                : "Save profile"}
             </button>
           </div>
         </form>
@@ -453,6 +566,7 @@ function Profile({ onBack }) {
         <div className="profile-section-heading">
           <div>
             <h2>Primary emergency contact</h2>
+
             <p>
               This is the contact you provided during registration.
               Additional contacts can be managed below.
@@ -460,14 +574,25 @@ function Profile({ onBack }) {
           </div>
         </div>
 
-        {profile.emergency_contact_name || profile.emergency_contact_phone ? (
+        {profile.emergency_contact_name ||
+        profile.emergency_contact_phone ? (
           <div className="profile-primary-contact">
             <div className="profile-contact-icon">★</div>
+
             <div>
-              <h3>{profile.emergency_contact_name || "Primary contact"}</h3>
-              <p>{profile.emergency_contact_phone || "No number provided"}</p>
+              <h3>
+                {profile.emergency_contact_name ||
+                  "Primary contact"}
+              </h3>
+
+              <p>
+                {profile.emergency_contact_phone ||
+                  "No number provided"}
+              </p>
+
               <span>
-                {profile.emergency_contact_relationship || "Relationship not specified"}
+                {profile.emergency_contact_relationship ||
+                  "Relationship not specified"}
               </span>
             </div>
           </div>
@@ -482,37 +607,54 @@ function Profile({ onBack }) {
         <div className="profile-section-heading">
           <div>
             <h2>Additional emergency contacts</h2>
+
             <p>
               Add trusted people who may be contacted during an emergency.
             </p>
           </div>
-          <span className="profile-count">{contacts.length} contacts</span>
+
+          <span className="profile-count">
+            {contacts.length} contacts
+          </span>
         </div>
 
         {contacts.length === 0 ? (
           <div className="profile-empty">
             <div className="profile-empty-icon">＋</div>
             <h3>No additional contacts yet</h3>
-            <p>Add a family member, friend, guardian, or another trusted person.</p>
+
+            <p>
+              Add a family member, friend, guardian, or another trusted person.
+            </p>
           </div>
         ) : (
           <div className="profile-contact-list">
             {contacts.map((contact) => (
-              <article className="profile-contact-item" key={contact.id}>
+              <article
+                className="profile-contact-item"
+                key={contact.id}
+              >
                 <div className="profile-contact-icon">
-                  {(contact.name || "C").charAt(0).toUpperCase()}
+                  {(contact.name || "C")
+                    .charAt(0)
+                    .toUpperCase()}
                 </div>
 
                 <div className="profile-contact-info">
                   <h3>{contact.name}</h3>
                   <p>{contact.phone}</p>
                   <span>{contact.relationship}</span>
+
                   <span
                     className={`profile-verification ${
-                      contact.is_verified ? "is-verified" : ""
+                      contact.is_verified
+                        ? "is-verified"
+                        : ""
                     }`}
                   >
-                    {contact.is_verified ? "Verified" : "Not verified"}
+                    {contact.is_verified
+                      ? "Verified"
+                      : "Not verified"}
                   </span>
                 </div>
 
@@ -524,6 +666,7 @@ function Profile({ onBack }) {
                   >
                     Edit
                   </button>
+
                   <button
                     type="button"
                     className="profile-small-button profile-delete-button"
@@ -537,15 +680,26 @@ function Profile({ onBack }) {
           </div>
         )}
 
-        <div className="profile-contact-editor" id="contact-editor">
+        <div
+          className="profile-contact-editor"
+          id="contact-editor"
+        >
           <h3>
-            {editingId !== null ? "Edit emergency contact" : "Add an emergency contact"}
+            {editingId !== null
+              ? "Edit emergency contact"
+              : "Add an emergency contact"}
           </h3>
 
-          <form onSubmit={saveContact} className="profile-form">
+          <form
+            onSubmit={saveContact}
+            className="profile-form"
+          >
             <div className="profile-form-grid">
               <div className="profile-field">
-                <label htmlFor="contact-name">Contact full name</label>
+                <label htmlFor="contact-name">
+                  Contact full name
+                </label>
+
                 <input
                   id="contact-name"
                   name="name"
@@ -557,7 +711,10 @@ function Profile({ onBack }) {
               </div>
 
               <div className="profile-field">
-                <label htmlFor="contact-phone">Mobile number</label>
+                <label htmlFor="contact-phone">
+                  Mobile number
+                </label>
+
                 <input
                   id="contact-phone"
                   name="phone"
@@ -570,7 +727,10 @@ function Profile({ onBack }) {
               </div>
 
               <div className="profile-field profile-field-full">
-                <label htmlFor="contact-relationship">Relationship</label>
+                <label htmlFor="contact-relationship">
+                  Relationship
+                </label>
+
                 <select
                   id="contact-relationship"
                   name="relationship"
@@ -578,7 +738,9 @@ function Profile({ onBack }) {
                   onChange={updateContactForm}
                   required
                 >
-                  <option value="">Select relationship</option>
+                  <option value="">
+                    Select relationship
+                  </option>
                   <option value="Parent">Parent</option>
                   <option value="Guardian">Guardian</option>
                   <option value="Spouse">Spouse</option>
@@ -618,9 +780,10 @@ function Profile({ onBack }) {
         </div>
 
         <p className="profile-security-note">
-          Contact numbers are stored with your account. A “Not verified” label
-          means phone verification has not yet been implemented; it does not
-          mean the contact has received a verification message.
+          Contact numbers are stored with your account. A
+          “Not verified” label means phone verification has not
+          yet been implemented; it does not mean the contact has
+          received a verification message.
         </p>
       </section>
     </main>
